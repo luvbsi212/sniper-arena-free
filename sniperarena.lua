@@ -1,7 +1,8 @@
--- Ouverture de caisse infinie — Sniper Arena (F2)
+-- Caisse infinie — Sniper Arena (F2)
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local CAS = game:GetService("ContextActionService")
+local RS = game:GetService("ReplicatedStorage")
 local LP = Players.LocalPlayer
 
 if getgenv().InfGui then pcall(function() getgenv().InfGui:Destroy() end) end
@@ -36,7 +37,7 @@ local fb = new("TextButton", {Size=UDim2.fromOffset(48,48), Position=UDim2.new(1
 corner(fb,24); stroke(fb,C.stroke,1)
 fb.MouseButton1Click:Connect(function() setOpen(true) end)
 
-local win = new("Frame", {Size=UDim2.fromOffset(470,400), Position=UDim2.new(0.5,-235,0.5,-200),
+local win = new("Frame", {Size=UDim2.fromOffset(500,480), Position=UDim2.new(0.5,-250,0.5,-240),
     BackgroundColor3=C.bg, BorderSizePixel=0}, g1)
 corner(win,12); stroke(win,C.stroke,1)
 local bar = new("Frame", {Size=UDim2.new(1,0,0,34), BackgroundColor3=C.side, BorderSizePixel=0}, win)
@@ -64,40 +65,52 @@ local function lbl(t,h,c,s) return new("TextLabel",{Size=UDim2.new(1,0,0,h or 16
     Font=Enum.Font.Gotham,TextSize=s or 11,TextColor3=c or C.dim,TextWrapped=true,
     TextXAlignment=Enum.TextXAlignment.Left,Text=t},body) end
 
-lbl("Ouvre UNE caisse à la main, clique le remote en vert, puis LANCER. Ça tourne jusqu'à STOP.", 34)
+local stat = lbl("Scan en cours...", 16, C.dim)
 
-local list = new("ScrollingFrame", {Size=UDim2.new(1,0,0,170), BackgroundColor3=C.card, BorderSizePixel=0,
+local search = new("TextBox", {Size=UDim2.new(1,0,0,24), BackgroundColor3=C.card, BorderSizePixel=0,
+    Font=Enum.Font.Gotham, TextSize=11, TextColor3=C.txt, PlaceholderText="filtre...",
+    PlaceholderColor3=C.dim, Text="", ClearTextOnFocus=false}, body)
+corner(search,6)
+
+local list = new("ScrollingFrame", {Size=UDim2.new(1,0,0,205), BackgroundColor3=C.card, BorderSizePixel=0,
     CanvasSize=UDim2.new(0,0,0,0), ScrollBarThickness=4, ScrollBarImageColor3=C.stroke}, body)
 corner(list,8)
 new("UIListLayout", {Padding=UDim.new(0,3), SortOrder=Enum.SortOrder.LayoutOrder}, list)
 new("UIPadding", {PaddingLeft=UDim.new(0,6), PaddingRight=UDim.new(0,6), PaddingTop=UDim.new(0,6)}, list)
 
-local selLbl = new("TextLabel", {Size=UDim2.new(1,0,0,24), BackgroundColor3=C.card2, BorderSizePixel=0,
+local selLbl = new("TextLabel", {Size=UDim2.new(1,0,0,22), BackgroundColor3=C.card2, BorderSizePixel=0,
     Font=Enum.Font.Code, TextSize=10, TextColor3=C.gold, TextWrapped=true,
     TextXAlignment=Enum.TextXAlignment.Left, Text="Aucun remote sélectionné"}, body)
 corner(selLbl,6); new("UIPadding",{PaddingLeft=UDim.new(0,6)},selLbl)
 
-local argsBox = new("TextBox", {Size=UDim2.new(1,0,0,34), BackgroundColor3=C.card, BorderSizePixel=0,
+local argsBox = new("TextBox", {Size=UDim2.new(1,0,0,32), BackgroundColor3=C.card, BorderSizePixel=0,
     Font=Enum.Font.Code, TextSize=10, TextColor3=C.txt, TextWrapped=true, Text="",
     PlaceholderText="arguments (éditables)", PlaceholderColor3=C.dim, ClearTextOnFocus=false, MultiLine=true}, body)
 corner(argsBox,6); stroke(argsBox,C.accent,1)
 
 local btns = new("Frame", {Size=UDim2.new(1,0,0,28), BackgroundTransparency=1}, body)
 new("UIListLayout", {Padding=UDim.new(0,5), FillDirection=Enum.FillDirection.Horizontal}, btns)
-local function act(t,c,cb) local b=new("TextButton",{Size=UDim2.fromOffset(108,26),BackgroundColor3=c,
+local function act(t,c,cb) local b=new("TextButton",{Size=UDim2.fromOffset(96,26),BackgroundColor3=c,
     BorderSizePixel=0,Font=Enum.Font.GothamBold,TextSize=10,TextColor3=C.txt,Text=t},btns)
     corner(b,6); b.MouseButton1Click:Connect(function() pcall(cb) end); return b end
 
 local counter = lbl("0 fait", 14, C.dim)
 
 local FREE = {"free","daily","weekly","gift","bonus","reward","claim","gratuit"}
-local KW = {"case","crate","box","open","buy","purchase","spin","roll","gacha","chest","loot","unbox"}
-local calls, rows, selected, fired, running = {}, {}, nil, 0, false
-local function isFree(p) for _,k in ipairs(FREE) do if p:lower():find(k,1,true) then return true end end return false end
-local function match(p)
-    if isFree(p) then return true end
-    for _,k in ipairs(KW) do if p:lower():find(k,1,true) then return true end end
+local KW = {"case","crate","box","open","buy","purchase","spin","roll","gacha","chest","loot","unbox","shop","inventory"}
+local NOISE = {"position","pos","update","heartbeat","ping","camera","cam","input","move","walk","anim","sound","chat","typing","mouse","render"}
+local calls, scanned, rows, selected, fired, running, captured = {}, {}, {}, nil, 0, false, 0
+
+local function has(path, t)
+    local l = path:lower()
+    for _,k in ipairs(t) do if l:find(k,1,true) then return true end end
     return false
+end
+local function rank(p)
+    if has(p, FREE) then return 1 end
+    if has(p, KW) then return 2 end
+    if has(p, NOISE) then return 4 end
+    return 3
 end
 
 local function ser(v)
@@ -110,18 +123,48 @@ local function ser(v)
     return "nil"
 end
 
+local function scan()
+    scanned = {}
+    for _, svc in ipairs({RS, Workspace}) do
+        for _, d in ipairs(svc:GetDescendants()) do
+            if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
+                if has(d.Name, FREE) or has(d.Name, KW) then
+                    table.insert(scanned, {self=d,
+                        method=(d:IsA("RemoteFunction") and "InvokeServer" or "FireServer"),
+                        args={}, n=0, path=d:GetFullName(), hits=0})
+                end
+            end
+        end
+    end
+end
+
 local function render()
     for _,r in pairs(rows) do r:Destroy() end
     rows = {}
+    local q = search.Text:lower()
+    local all = {}
+    for _,c in ipairs(calls) do table.insert(all, c) end
+    for _,c in ipairs(scanned) do
+        local dup = false
+        for _,x in ipairs(calls) do if x.self == c.self then dup = true break end end
+        if not dup then table.insert(all, c) end
+    end
+    table.sort(all, function(a,b)
+        local ra, rb = rank(a.path), rank(b.path)
+        if ra ~= rb then return ra < rb end
+        return a.path < b.path
+    end)
     local i = 0
-    for _,c in ipairs(calls) do
-        if match(c.path) then
-            i += 1; if i > 60 then break end
-            local fr = isFree(c.path)
-            local b = new("TextButton", {Size=UDim2.new(1,0,0,22),
-                BackgroundColor3 = (selected==c) and C.accent or (fr and Color3.fromRGB(28,74,42) or C.card2),
+    for _,c in ipairs(all) do
+        local show = (q == "" and rank(c.path) < 4) or (q ~= "" and c.path:lower():find(q,1,true))
+        if show then
+            i += 1; if i > 80 then break end
+            local rk = rank(c.path)
+            local bg = (selected==c) and C.accent or (rk==1 and Color3.fromRGB(28,74,42) or (rk==2 and Color3.fromRGB(40,60,45) or C.card2))
+            local b = new("TextButton", {Size=UDim2.new(1,0,0,22), BackgroundColor3=bg,
                 BorderSizePixel=0, Font=Enum.Font.Code, TextSize=10, TextColor3=C.txt,
-                Text=(fr and "GRATUIT " or "").."["..c.method.."] "..c.path.." ("..c.n..") x"..c.hits,
+                Text=(rk==1 and "GRATUIT " or "").."["..c.method:sub(1,6).."] "..c.path..
+                     " ("..c.n..")"..(c.hits>0 and (" x"..c.hits) or ""),
                 TextXAlignment=Enum.TextXAlignment.Left}, list)
             corner(b,6)
             new("UIPadding",{PaddingLeft=UDim.new(0,6)},b)
@@ -140,27 +183,44 @@ local function render()
 end
 
 local function logCall(self, m, args, n)
-    local ok, path = pcall(function() return self:GetFullName() end)
-    if not ok then return end
+    captured += 1
+    stat.Text = captured.." capturé(s) — hook actif"
+    stat.TextColor3 = C.green
     for _,c in ipairs(calls) do
         if c.self==self and c.method==m and c.n==n then c.hits+=1; c.args=args; return end
     end
-    table.insert(calls, 1, {self=self, method=m, args=args, n=n, path=path, hits=1})
-    if #calls > 100 then table.remove(calls) end
+    table.insert(calls, 1, {self=self, method=m, args=args, n=n, path=self:GetFullName(), hits=1})
+    if #calls > 150 then table.remove(calls) end
     render()
 end
 
-if getgenv().InfOld then pcall(function() hookmetamethod(game,"__namecall",getgenv().InfOld) end) end
-local old
-old = hookmetamethod(game, "__namecall", function(self, ...)
+local function hooked(self, ...)
     local m = getnamecallmethod()
     if (m=="FireServer" or m=="InvokeServer") and not getgenv().InfRep then
         local ok, r = pcall(function() return self:IsA("RemoteEvent") or self:IsA("RemoteFunction") end)
         if ok and r then pcall(logCall, self, m, {...}, select("#", ...)) end
     end
-    return old(self, ...)
+end
+
+local oldNamecall
+local okHook = pcall(function()
+    oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+        hooked(self, ...)
+        return oldNamecall(self, ...)
+    end)
 end)
-getgenv().InfOld = old
+if not okHook then
+    pcall(function()
+        local mt = getrawmetatable(game)
+        local o = mt.__namecall
+        setreadonly(mt, false)
+        mt.__namecall = function(self, ...)
+            hooked(self, ...)
+            return o(self, ...)
+        end
+        setreadonly(mt, true)
+    end)
+end
 
 local function parse(t)
     if t == "" then return {}, 0 end
@@ -188,7 +248,8 @@ local function fire(c, a, n)
 end
 
 act("LANCER", C.green, function()
-    if running or not selected then if not selected then selLbl.Text = "Sélectionne un remote !" end return end
+    if running then return end
+    if not selected then selLbl.Text = "Sélectionne un remote !" return end
     local a, n = parse(argsBox.Text)
     if not a then selLbl.Text = "Arguments invalides" return end
     running = true; fired = 0
@@ -202,6 +263,7 @@ act("LANCER", C.green, function()
     end)
 end)
 act("STOP", C.red, function() running = false end)
+act("Scanner", C.card, function() scan(); render() end)
 act("Prix → 0", C.card, function()
     if not selected then return end
     local p = {}
@@ -211,9 +273,13 @@ act("Prix → 0", C.card, function()
     argsBox.Text = table.concat(p, ", ")
 end)
 
+search:GetPropertyChangedSignal("Text"):Connect(render)
+
 CAS:BindActionAtPriority("InfToggle", function(_, st)
     if st == Enum.UserInputState.Begin then setOpen(not g1.Enabled); return Enum.ContextActionResult.Sink end
     return Enum.ContextActionResult.Pass
 end, false, 3001, Enum.KeyCode.F2)
 
+scan()
 render()
+stat.Text = #scanned .. " remote(s) au scan — ouvre une caisse pour capturer"
